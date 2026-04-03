@@ -1,0 +1,121 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <title>GopherMall 秒杀控制台</title>
+    <!-- 引入 Vue3 和 Tailwind CSS -->
+    <script src="https://unpkg.com/vue@3/dist/vue.global.js"></script>
+    <script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="bg-gray-100 p-10 font-sans">
+    <div id="app" class="max-w-4xl mx-auto space-y-6">
+        <h1 class="text-3xl font-bold text-center text-blue-600">GopherMall 实时秒杀大屏</h1>
+
+        <!-- 管理员面板 -->
+        <div class="bg-white p-6 rounded-lg shadow-md border-t-4 border-red-500">
+            <h2 class="text-xl font-bold mb-4">⚙️ 后台管理 (Admin)</h2>
+            <div class="flex items-center space-x-4">
+                <input v-model="newStock" type="number" placeholder="输入新库存数量" class="border p-2 rounded w-48">
+                <button @click="resetStock" class="bg-red-500 hover:bg-red-600 text-white px-4 py-2 rounded font-bold transition">
+                    补货 / 重置秒杀活动
+                </button>
+            </div>
+        </div>
+
+        <!-- 用户抢购面板 -->
+        <div class="bg-white p-6 rounded-lg shadow-md border-t-4 border-green-500">
+            <h2 class="text-xl font-bold mb-4">🛒 用户端 (User)</h2>
+            <div class="flex justify-between items-center bg-gray-50 p-4 rounded mb-4">
+                <div>
+                    <h3 class="text-2xl font-bold text-gray-800">iPhone 15 Pro Max</h3>
+                    <p class="text-gray-500">ID: 1 | 售价: ￥9999</p>
+                </div>
+                <div class="text-right">
+                    <p class="text-sm text-gray-500">实时剩余库存</p>
+                    <p class="text-5xl font-black" :class="stock > 0 ? 'text-green-500' : 'text-gray-400'">{{ stock }}</p>
+                </div>
+            </div>
+
+            <div class="flex space-x-4">
+                <input v-model="userId" type="text" placeholder="模拟用户ID (如: 1001)" class="border p-2 rounded w-48">
+                <button @click="doSeckill" :disabled="stock <= 0" 
+                    class="bg-blue-600 hover:bg-blue-700 disabled:bg-gray-400 text-white px-8 py-2 rounded font-bold transition text-lg w-full">
+                    {{ stock > 0 ? '立即抢购 (Seckill)' : '已售罄' }}
+                </button>
+            </div>
+            
+            <!-- 提示信息 -->
+            <div v-if="message" class="mt-4 p-3 rounded font-bold text-center" :class="msgType === 'success' ? 'bg-green-100 text-green-700' : 'bg-red-100 text-red-700'">
+                {{ message }}
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const { createApp, ref, onMounted } = Vue
+
+        createApp({
+            setup() {
+                const stock = ref(0)
+                const newStock = ref(100)
+                const userId = ref('1001')
+                const message = ref('')
+                const msgType = ref('success')
+                const apiUrl = 'http://localhost:8080' // Gateway 地址
+
+                // 获取实时库存
+                const fetchStock = async () => {
+                    try {
+                        const res = await fetch(`${apiUrl}/product/stock?product_id=1`)
+                        const data = await res.json()
+                        stock.value = data.stock
+                    } catch (e) {
+                        console.error("无法连接后端", e)
+                    }
+                }
+
+                // 定时刷新库存 (每1秒)
+                onMounted(() => {
+                    fetchStock()
+                    setInterval(fetchStock, 1000)
+                })
+
+                // 发起秒杀
+                const doSeckill = async () => {
+                    try {
+                        const res = await fetch(`${apiUrl}/seckill?user_id=${userId.value}&product_id=1`, { method: 'POST' })
+                        const data = await res.json()
+                        message.value = data.msg
+                        msgType.value = data.code === 200 ? 'success' : 'error'
+                        
+                        // 抢购完立刻刷新一次库存
+                        fetchStock()
+                        
+                        // 如果在排队中，轮询查询真实订单状态
+                        if(data.code === 200) {
+                            setTimeout(checkOrderStatus, 1500) // 1.5秒后去查订单
+                        }
+                    } catch (e) {}
+                }
+
+                // 轮询订单状态 (走 gRPC 查询)
+                const checkOrderStatus = async () => {
+                    const res = await fetch(`${apiUrl}/seckill/result?user_id=${userId.value}&product_id=1`)
+                    const data = await res.json()
+                    message.value = data.message
+                }
+
+                // 管理员补货
+                const resetStock = async () => {
+                    await fetch(`${apiUrl}/admin/stock?product_id=1&stock=${newStock.value}`, { method: 'POST' })
+                    message.value = "补货成功！"
+                    msgType.value = "success"
+                    fetchStock()
+                }
+
+                return { stock, newStock, userId, message, msgType, doSeckill, resetStock }
+            }
+        }).mount('#app')
+    </script>
+</body>
+</html>

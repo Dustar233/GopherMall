@@ -1,0 +1,35 @@
+version: '3.8'
+
+services:
+  # 1. 关系型数据库 (存商品详情和订单)
+  mysql:
+    image: mysql:8.0
+    container_name: gophermall-mysql
+    ports:
+      - "3306:3306"
+    environment:
+      MYSQL_ROOT_PASSWORD: root
+    volumes:
+      # 将刚才写的初始化脚本挂载进去，容器首次启动会自动执行
+      - ../scripts/init.sql:/docker-entrypoint-initdb.d/init.sql
+    command: --default-authentication-plugin=mysql_native_password
+
+  # 2. 缓存数据库 (扛住高并发和执行 Lua 脚本)
+  redis:
+    image: redis:7.0-alpine
+    container_name: gophermall-redis
+    ports:
+      - "6379:6379"
+    # 开启 AOF 持久化
+    command: redis-server --appendonly yes 
+
+  # 3. 消息队列 (异步削峰处理订单)
+  rabbitmq:
+    image: rabbitmq:3-management-alpine # 带 management 后缀表示自带 Web 管理界面
+    container_name: gophermall-rabbitmq
+    ports:
+      - "5672:5672"   # Go 程序连接的端口
+      - "15672:15672" # 浏览器访问 Web 管理界面的端口
+    environment:
+      RABBITMQ_DEFAULT_USER: guest
+      RABBITMQ_DEFAULT_PASS: guest

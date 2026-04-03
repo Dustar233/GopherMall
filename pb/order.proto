@@ -1,0 +1,24 @@
+syntax = "proto3";
+
+// 声明生成的 go 代码存放的包名
+option go_package = "./pb";
+
+package order;
+
+// 订单服务提供的 gRPC 接口
+service OrderService {
+    // 查询订单状态
+    rpc GetOrderStatus (OrderStatusRequest) returns (OrderStatusResponse);
+}
+
+// 网关发给订单服务的请求参数
+message OrderStatusRequest {
+    int64 user_id = 1;
+    int64 product_id = 2;
+}
+
+// 订单服务返回给网关的结果
+message OrderStatusResponse {
+    int32 status = 1; // 0: 还在排队/未生成, 1: 抢购成功订单已生成
+    string message = 2;
+}
